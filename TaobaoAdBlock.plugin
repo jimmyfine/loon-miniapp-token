@@ -1,9 +1,9 @@
 #!name=淘宝去广告
-#!desc=屏蔽淘宝 App 内广告与埋点上报：开屏广告、阿里妈妈广告接口、UT/埋点上报。基于 2026-11-27 抓包（64 条请求，淘宝 iOS 10.69.16）分析 + 社区去广告专家规则（RuCu6 MyBlockAds）制作。
+#!desc=屏蔽淘宝 App 内广告与埋点上报：开屏广告、视频板块、阿里妈妈广告接口、UT/埋点上报。基于 2026-11-27 抓包（64 条请求，淘宝 iOS 10.69.16）分析 + 社区去广告专家规则（RuCu6 / fmz200）制作。
 #!author=Rockey
 #!icon=https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/d3/90/f1/d390f174-dd28-9b27-eefd-df98d67fe764/AppIcon-0-0-1x_U007emarketing-0-10-0-85-220.png/512x512bb.jpg
 #!homepage=https://github.com/jimmyfine/loon-miniapp-token
-#!version=1.0.0
+#!version=1.1.0
 #!date=2026-11-27
 
 # ============================================================
@@ -57,6 +57,18 @@
 #    请提供一次逛首页/刷推荐流的抓包，我再补脚本。
 #  - 开屏广告的效果取决于 tao_splash 接口是否命中；若淘宝改了接口名，
 #    规则需同步更新。
+#
+# v1.1.0（2026-11-27）：去掉底栏视频板块 + 补阿里妈妈 simba 域名。
+#  视频板块（底栏“逛逛”）的数据走 MTOP 接口
+#  mtop.taobao.cloudvideo.video.query，本版把它返回空 JSON {}，
+#  视频页会变空。注意：底栏那个“逛逛”入口本身是 App 原生 UI，
+#  网络层拦不住入口，只能把里面的视频内容掏空；入口还在，点进去是空的。
+#  另补 simba（阿里妈妈/直通车）整族域名与弹窗模板接口。
+#  “猜你喜欢”和“我的评价”是内容区，不是广告接口：前者是首页推荐流的
+#  一部分，后者是“我的淘宝”页的一个入口/区块，拦域名或整个接口会把
+#  首页/我的页一起弄坏。要整个去掉，得改写首页与我的页返回 JSON，
+#  需要你提供一次刷首页和点开“我的淘宝”的抓包，我拿到接口名和返回
+#  结构后再补脚本，本版先不猜接口名硬拦。
 # ============================================================
 
 [Rule]
@@ -74,6 +86,10 @@ DOMAIN-SUFFIX,tanx.com,REJECT
 DOMAIN,alimama.cloudvideocdn.taobao.com,REJECT
 DOMAIN-SUFFIX,uland.taobao.com,REJECT
 DOMAIN-SUFFIX,s.click.taobao.com,REJECT
+# 阿里妈妈 / 直通车（simba）整族
+DOMAIN-SUFFIX,simba.taobao.com,REJECT
+DOMAIN-SUFFIX,simba.m.taobao.com,REJECT
+DOMAIN,temai.taobao.com,REJECT
 
 # ---------- 三、MTOP 广告接口：返回空 JSON {}（REJECT-DICT，需 MitM） ----------
 # 阿里广告服务
@@ -95,5 +111,11 @@ URL-REGEX,^https?://guide-acs\.m\.taobao\.com/gw/mtop\.cainiao\.adx\.flyad\.geta
 # 淘宝首页广告配置（二楼 / 首页新貌）
 URL-REGEX,^https?://guide-acs\.m\.taobao\.com/gw/mtop\.taobao\.(volvo\.secondfloor\.getconfig|wireless\.home\.newface\.awesome\.get),REJECT-DICT
 
+# ---------- 四、底栏视频板块：把视频内容掏空（REJECT-DICT，需 MitM） ----------
+# 逛逛视频流数据接口，返回空 JSON 后视频页变空（入口本身是原生 UI，拦不住）
+URL-REGEX,^https?://guide-acs\.m\.taobao\.com/gw/mtop\.taobao\.cloudvideo\.video\.query,REJECT-DICT
+# 弹窗模板（浮层/弹窗类运营位）
+URL-REGEX,^https?://poplayer\.template\.alibaba\.com/\w+\.json,REJECT-DICT
+
 [Mitm]
-hostname = acs.m.taobao.com, guide-acs.m.taobao.com
+hostname = acs.m.taobao.com, guide-acs.m.taobao.com, poplayer.template.alibaba.com
