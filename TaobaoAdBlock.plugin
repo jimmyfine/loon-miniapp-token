@@ -1,0 +1,99 @@
+#!name=淘宝去广告
+#!desc=屏蔽淘宝 App 内广告与埋点上报：开屏广告、阿里妈妈广告接口、UT/埋点上报。基于 2026-11-27 抓包（64 条请求，淘宝 iOS 10.69.16）分析 + 社区去广告专家规则（RuCu6 MyBlockAds）制作。
+#!author=Rockey
+#!icon=https://is1-ssl.mzstatic.com/image/thumb/Purple211/v4/d3/90/f1/d390f174-dd28-9b27-eefd-df98d67fe764/AppIcon-0-0-1x_U007emarketing-0-10-0-85-220.png/512x512bb.jpg
+#!homepage=https://github.com/jimmyfine/loon-miniapp-token
+#!version=1.0.0
+#!date=2026-11-27
+
+# ============================================================
+# 淘宝去广告 for Loon
+#
+# 抓包分析（2026-11-27，淘宝 iOS 10.69.16，共 64 条请求，App 启动阶段）：
+#  本次抓包是 App 启动流量，没有逛首页/搜商品的信息流请求，所以
+#  没有直接抓到开屏和信息流广告的下发接口。下面分两部分：
+#
+#  一、抓包实测命中的埋点/广告相关请求（已验证，可直接屏蔽）：
+#   - gm.mmstat.com（18 条）：阿里 mmstat 埋点（jstracker），
+#     请求体含昵称、屏幕尺寸、UA、采样率、uniqId 等行为数据；
+#   - h-adashx.ut.taobao.com（7 条）：UT（UserTrack）埋点上报，
+#     请求体为 gzip 压缩的二进制埋点数据；
+#   - log.mmstat.com：mmstat JS 下发；
+#   - loggw-ex.alipay.com（3 条）：支付宝 SDK 日志上报；
+#   - acjs.aliyun.com：JS 报错上报；
+#   - cdn.ynuf.aliapp.org：第三方 SDK 上报（单条 POST，域名归属不明）；
+#   - alimama.cloudvideocdn.taobao.com：阿里妈妈视频广告 CDN，
+#     出现在 AMDC 下发配置的域名白名单里；
+#   - uland.taobao.com：淘宝联盟 CPS 追踪，出现在 mmstat 下发的 JS 里
+#    （tk_cps_ut 参数），用于按成交计费的推广追踪。
+#
+#  二、社区去广告专家规则（RuCu6 MyBlockAds，MTOP 广告接口）：
+#   淘宝的开屏、信息流广告配置走 MTOP 网关 acs.m.taobao.com，
+#   以下接口返回空 JSON {}（REJECT-DICT），App 能正常处理、不闪退：
+#   广告服务、阿里妈妈 etao 广告配置、etao 开屏（tao_splash）、
+#   淘票票广告、O2O 广告网关、飞猪开屏、菜鸟广告、淘宝首页广告配置。
+#
+# 做法：
+#  - 埋点/广告平台域名整域拒绝（REJECT），不需要 MitM；
+#  - MTOP 广告接口返回空 JSON {}（REJECT-DICT），需要 MitM，
+#    下面 [Mitm] 已列出 acs.m.taobao.com 与 guide-acs.m.taobao.com，
+#    导入插件后按 Loon 提示安装并信任证书即可。
+#
+# 刻意不屏蔽的（屏蔽会坏事）：
+#  - acs.m.taobao.com（MTOP 网关本身）：只拦上面的广告接口，
+#    其余接口是正常购物/下单用的；
+#  - amdc.m.taobao.com / amdc.alipay.com（含 IP 直连）：AMDC 配置下发，
+#    淘宝启动配置靠它；
+#  - atoken.m.taobao.com：登录 token 服务；
+#  - g.alicdn.com / gw.alipayobjects.com / wvcfg.alicdn.com：CDN 与配置，
+#    含商品图、动效、WindVane 配置；
+#  - tiga-release-dc.m.taobao.com：配置/AB 测试（本次返回 releases 为空）；
+#  - a-rsc.elemecdn.com：AlimamaShuHeiTi 字体文件，只是字体，别拦。
+#
+# 局限（请知悉）：
+#  - 信息流广告是混在正常推荐流 MTOP 返回里的，域名/接口拦不住，
+#    需要改写返回 JSON 的脚本。本次抓包没有逛首页的流量，无法验证
+#    信息流返回结构，所以本版不含改写脚本；如需去信息流广告，
+#    请提供一次逛首页/刷推荐流的抓包，我再补脚本。
+#  - 开屏广告的效果取决于 tao_splash 接口是否命中；若淘宝改了接口名，
+#    规则需同步更新。
+# ============================================================
+
+[Rule]
+# ---------- 一、抓包实测：埋点 / 统计上报（REJECT，不影响购物下单） ----------
+DOMAIN-SUFFIX,gm.mmstat.com,REJECT
+DOMAIN,log.mmstat.com,REJECT
+DOMAIN-SUFFIX,h-adashx.ut.taobao.com,REJECT
+DOMAIN,loggw-ex.alipay.com,REJECT
+DOMAIN,acjs.aliyun.com,REJECT
+DOMAIN-SUFFIX,cdn.ynuf.aliapp.org,REJECT
+
+# ---------- 二、广告平台 / 追踪（REJECT） ----------
+DOMAIN-SUFFIX,ut.taobao.com,REJECT
+DOMAIN-SUFFIX,tanx.com,REJECT
+DOMAIN,alimama.cloudvideocdn.taobao.com,REJECT
+DOMAIN-SUFFIX,uland.taobao.com,REJECT
+DOMAIN-SUFFIX,s.click.taobao.com,REJECT
+
+# ---------- 三、MTOP 广告接口：返回空 JSON {}（REJECT-DICT，需 MitM） ----------
+# 阿里广告服务
+URL-REGEX,^https?://acs\.m\.taobao\.com/gw/mtop\.alibaba\.advertisementservice\.getadv,REJECT-DICT
+# 阿里妈妈 etao 广告配置
+URL-REGEX,^https?://acs\.m\.taobao\.com/gw/mtop\.alimama\.etao\.config\.query/.+etao_advertise,REJECT-DICT
+# 开屏广告（etao noah tao_splash）
+URL-REGEX,^https?://acs\.m\.taobao\.com/gw/mtop\.etao\.noah\.query/.+tao_splash,REJECT-DICT
+# 淘票票广告
+URL-REGEX,^https?://acs\.m\.taobao\.com/gw/mtop\.film\.mtopadvertiseapi\.queryadvertise,REJECT-DICT
+# O2O 广告网关
+URL-REGEX,^https?://acs\.m\.taobao\.com/gw/mtop\.o2o\.ad\.gateway\.get,REJECT-DICT
+# 飞猪开屏资源
+URL-REGEX,^https?://acs\.m\.taobao\.com/gw/mtop\.fliggy\.crm\.screen\.(allresource|predict),REJECT-DICT
+# 旅行活动广告资源
+URL-REGEX,^https?://acs\.m\.taobao\.com/gw/mtop\.trip\.activity\.querytmsresources,REJECT-DICT
+# 菜鸟广告
+URL-REGEX,^https?://guide-acs\.m\.taobao\.com/gw/mtop\.cainiao\.adx\.flyad\.getad,REJECT-DICT
+# 淘宝首页广告配置（二楼 / 首页新貌）
+URL-REGEX,^https?://guide-acs\.m\.taobao\.com/gw/mtop\.taobao\.(volvo\.secondfloor\.getconfig|wireless\.home\.newface\.awesome\.get),REJECT-DICT
+
+[Mitm]
+hostname = acs.m.taobao.com, guide-acs.m.taobao.com
