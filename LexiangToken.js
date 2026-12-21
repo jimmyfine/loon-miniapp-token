@@ -1,4 +1,4 @@
-// 乐享回收 token 抓取 + 自动更新 v4
+// 乐享回收 token 抓取 + 自动更新 v5
 // 填了插件参数 secret：token 变化时 POST 到服务器自动更新监控，成功/失败发通知
 // 没填 secret：退回手动模式，发通知点击复制 token
 (function () {
@@ -28,7 +28,7 @@
         secret = String($argument.secret).trim().trim();
       }
     } catch (e) {}
-    var key = "lexiang_token", timeKey = "lexiang_token_notify_at", sentKey = "lexiang_token_sent";
+    var key = "lexiang_token", timeKey = "lexiang_token_notify_at", sentKey = "lexiang_token_sent", lockKey = "lexiang_token_submit_lock";
     var old = $persistentStore.read(key);
     var sent = $persistentStore.read(sentKey);
     var last = parseInt($persistentStore.read(timeKey) || "0", 10);
@@ -39,6 +39,13 @@
       " changed=" + changed + " secret=" + (secret ? "set" : "empty"));
 
     if (secret && sent !== token) {
+      // 防并发：多个请求同时触发时，只有拿到锁的那个提交，其余直接跳过
+      var lock = ($persistentStore.read(lockKey) || "").split("|");
+      if (lock[0] === token && now - parseInt(lock[1] || "0", 10) < 60 * 1000) {
+        console.log("[LexiangToken] submit in progress, skip duplicate");
+        return done();
+      }
+      $persistentStore.write(token + "|" + now, lockKey);
       // 自动提交：同一 token 只提交一次，失败下次打开小程序重试
       $httpClient.post({
         url: ENDPOINT,
@@ -54,13 +61,19 @@
         } catch (e) {}
         console.log("[LexiangToken] submit err=" + (err || "none") +
           " status=" + (resp ? resp.status : "?") + " ok=" + ok);
+        $persistentStore.write("", lockKey);
         if (ok) {
           $persistentStore.write(token, sentKey);
           $persistentStore.write(String(Date.now()), timeKey);
-          $notification.post("乐享回收 token 已自动更新",
-            changedOnServer ? "服务器监控已换新 token" : "服务器已是最新 token",
-            "打开小程序即自动续期，无需手动复制",
-            { clipboard: token, openUrl: "loon://" });
+          // 只在 token 真正变化时通知；服务器已是最新则静默
+          if (changedOnServer) {
+            $notification.post("乐享回收 token 已自动更新",
+              "服务器监控已换新 token",
+              "打开小程序即自动续期，无需手动复制",
+              { clipboard: token, openUrl: "loon://" });
+          } else {
+            console.log("[LexiangToken] already latest on server, silent");
+          }
         } else {
           $notification.post("乐享回收 token 自动更新失败",
             "点击通知复制 token 手动处理",
