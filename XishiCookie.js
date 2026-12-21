@@ -1,4 +1,4 @@
-// 惜食魔法袋 cookie 抓取 + 自动更新 v6（2026-12-21）
+// 惜食魔法袋 cookie 抓取 + 自动更新 v8（2026-12-21）
 // 填了插件参数 secret：cookie 变化时 POST 到服务器自动更新监控
 // 没填 secret：退回手动模式，发通知点击复制 cookie
 (function () {
@@ -39,12 +39,16 @@
       " changed=" + changed + " secret=" + (secret ? "set" : "empty"));
 
     if (secret && sent !== cookie) {
+      var h = 5381; for (var j = 0; j < cookie.length; j++) h = ((h << 5) + h + cookie.charCodeAt(j)) >>> 0;
+      var credHash = h.toString(16);
       var lock = ($persistentStore.read(lockKey) || "").split("|");
-      if (lock[0] === cookie && now - parseInt(lock[1] || "0", 10) < 60 * 1000) {
-        console.log("[XishiCookie] submit in progress, skip duplicate");
+      if (lock[0] === credHash && now - parseInt(lock[1] || "0", 10) < 10 * 60 * 1000) {
+        console.log("[XishiCookie] duplicate within lock window, skip");
         return done();
       }
-      $persistentStore.write(cookie + "|" + now, lockKey);
+      // 先占位再提交：锁和 sent 都在提交前写入，并发实例直接跳过；失败时在回调里清除以便重试
+      $persistentStore.write(credHash + "|" + now, lockKey);
+      $persistentStore.write(cookie, sentKey);
       $httpClient.post({
         url: ENDPOINT,
         headers: { "Content-Type": "application/json" },
@@ -59,8 +63,8 @@
         } catch (e) {}
         console.log("[XishiCookie] submit err=" + (err || "none") +
           " status=" + (resp ? resp.status : "?") + " ok=" + ok);
-        $persistentStore.write("", lockKey);
         if (ok) {
+          // 成功后保留锁作为去重记录（10 分钟窗口），不清除
           $persistentStore.write(cookie, sentKey);
           $persistentStore.write(String(Date.now()), timeKey);
           if (changedOnServer) {
@@ -72,6 +76,8 @@
             console.log("[XishiCookie] already latest on server, silent");
           }
         } else {
+          $persistentStore.write("", lockKey);
+          $persistentStore.write("", sentKey);
           $notification.post("惜食魔法袋 cookie 自动更新失败",
             "点击通知复制 cookie 手动处理",
             cookie,
