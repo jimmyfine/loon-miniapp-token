@@ -1,16 +1,20 @@
-#!name=乐享回收 Token 抓取
-#!desc=打开乐享回收小程序时自动抓取 token，变化时发 Loon 通知（长按通知复制）
+#!name=乐享回收 Token 自动更新
+#!desc=打开乐享回收小程序时自动抓取 token 并提交服务器更新监控；未填密钥时只发通知（点击复制）
 #!author=JimmyFine
 #!homepage=https://github.com/jimmyfine/loon-miniapp-token
 #!system=ios
 
 # 使用方法：
 # 1. Loon 开启 MitM 并安装信任证书
-# 2. 打开乐享回收小程序，接口请求携带 token 时自动抓取
-# 3. token 与上次不同才发通知，相同不重复通知
+# 2. 在本插件设置里填「更新密钥」（只存在本机，不随插件公开）
+# 3. 打开乐享回收小程序，token 变化时自动提交服务器，成功/失败发通知
+# 4. 没填密钥时退回手动模式：发通知，点击复制 token
+
+[Argument]
+secret = input,"",tag=更新密钥,desc=自动更新服务器用的密钥，只保存在本机；不填则只发通知手动复制
 
 [Script]
-http-request ^https?:\/\/hsb\.lexianghuishoubao\.com\/ script-path=https://raw.githubusercontent.com/jimmyfine/loon-miniapp-token/refs/heads/main/LexiangToken.js, timeout=10, tag=乐享回收Token
+http-request ^https?:\/\/hsb\.lexianghuishoubao\.com\/ script-path=https://raw.githubusercontent.com/jimmyfine/loon-miniapp-token/refs/heads/main/LexiangToken.js, timeout=30, tag=乐享回收Token, argument=[{secret}]
 
 [MitM]
 hostname = hsb.lexianghuishoubao.com
