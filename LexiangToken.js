@@ -25,7 +25,7 @@
     var secret = "";
     try {
       if (typeof $argument === "object" && $argument && $argument.secret) {
-        secret = String($argument.secret).trim();
+        secret = String($argument.secret).trim().trim();
       }
     } catch (e) {}
     var key = "lexiang_token", timeKey = "lexiang_token_notify_at", sentKey = "lexiang_token_sent";
@@ -44,7 +44,7 @@
         url: ENDPOINT,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token: token, secret: secret }),
-        timeout: 25
+        timeout: 25000
       }, function (err, resp, data) {
         var ok = false, changedOnServer = false;
         try {
