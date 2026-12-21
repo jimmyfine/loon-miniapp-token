@@ -1,4 +1,4 @@
-// 组了个队 token 抓取 + 自动更新 v9（2026-12-21）
+// 组了个队 token 抓取 + 自动更新 v10（2026-12-21）
 // 填了插件参数 secret：token 变化时 POST 到服务器自动更新发布凭证
 // 没填 secret：退回手动模式，发通知点击复制 token
 (function () {
@@ -28,8 +28,9 @@
     var sent = $persistentStore.read(sentKey);
     var changed = old !== cred;
     $persistentStore.write(cred, key);
-    console.log("[ZuduiToken] token found len=" + token.length +
-      " changed=" + changed + " secret=" + (secret ? "set" : "empty"));
+    console.log("[ZuduiToken] token found len=" + token.length + " uid_len=" + uid.length +
+      " changed=" + changed + " secret=" + (secret ? "set" : "empty") +
+      " sent_match=" + (sent === cred));
 
     if (secret && sent !== cred) {
       var h = 5381;
@@ -42,7 +43,7 @@
         return done();
       }
       $persistentStore.write(credHash + "|" + now, lockKey);
-      $persistentStore.write(cred, sentKey);
+      console.log("[ZuduiToken] submit start");
       $httpClient.post({
         url: ENDPOINT,
         headers: { "Content-Type": "application/json" },
@@ -69,7 +70,6 @@
           }
         } else {
           $persistentStore.write("", lockKey);
-          $persistentStore.write("", sentKey);
           $notification.post("组了个队 token 更新失败",
             "点击通知复制 token",
             token,
