@@ -1,4 +1,4 @@
-// 乐享回收 token 抓取 + 自动更新 v5（2026-12-21）
+// 乐享回收 token 抓取 + 自动更新 v8（2026-12-21）
 // 填了插件参数 secret：token 变化时 POST 到服务器自动更新监控，成功/失败发通知
 // 没填 secret：退回手动模式，发通知点击复制 token
 (function () {
@@ -40,12 +40,16 @@
 
     if (secret && sent !== token) {
       // 防并发：多个请求同时触发时，只有拿到锁的那个提交，其余直接跳过
+      var h = 5381; for (var j = 0; j < token.length; j++) h = ((h << 5) + h + token.charCodeAt(j)) >>> 0;
+      var credHash = h.toString(16);
       var lock = ($persistentStore.read(lockKey) || "").split("|");
-      if (lock[0] === token && now - parseInt(lock[1] || "0", 10) < 60 * 1000) {
-        console.log("[LexiangToken] submit in progress, skip duplicate");
+      if (lock[0] === credHash && now - parseInt(lock[1] || "0", 10) < 10 * 60 * 1000) {
+        console.log("[LexiangToken] duplicate within lock window, skip");
         return done();
       }
-      $persistentStore.write(token + "|" + now, lockKey);
+      // 先占位再提交：锁和 sent 都在提交前写入，并发实例直接跳过；失败时在回调里清除以便重试
+      $persistentStore.write(credHash + "|" + now, lockKey);
+      $persistentStore.write(token, sentKey);
       // 自动提交：同一 token 只提交一次，失败下次打开小程序重试
       $httpClient.post({
         url: ENDPOINT,
@@ -61,8 +65,8 @@
         } catch (e) {}
         console.log("[LexiangToken] submit err=" + (err || "none") +
           " status=" + (resp ? resp.status : "?") + " ok=" + ok);
-        $persistentStore.write("", lockKey);
         if (ok) {
+          // 成功后保留锁作为去重记录（10 分钟窗口），不清除
           $persistentStore.write(token, sentKey);
           $persistentStore.write(String(Date.now()), timeKey);
           // 只在 token 真正变化时通知；服务器已是最新则静默
@@ -75,6 +79,8 @@
             console.log("[LexiangToken] already latest on server, silent");
           }
         } else {
+          $persistentStore.write("", lockKey);
+          $persistentStore.write("", sentKey);
           $notification.post("乐享回收 token 自动更新失败",
             "点击通知复制 token 手动处理",
             token,
