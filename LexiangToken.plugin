@@ -1,5 +1,7 @@
 #!name=乐享回收 Token 自动更新
-#!desc=打开乐享回收小程序时自动抓取 token 并提交服务器更新监控；未填密钥时只发通知（点击复制）
+#!desc=v5（2026-12-21）打开乐享回收小程序时自动抓取 token 并提交服务器更新监控；未填密钥时只发通知（点击复制）
+#!version=v5
+#!date=2026-12-21
 #!author=JimmyFine
 #!homepage=https://github.com/jimmyfine/loon-miniapp-token
 #!system=ios
